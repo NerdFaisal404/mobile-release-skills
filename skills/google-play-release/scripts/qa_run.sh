@@ -37,7 +37,9 @@ command -v adb >/dev/null || { echo "error: adb not found" >&2; exit 2; }
 [[ $FRESH -eq 0 || -n "$APK" ]] || { echo "error: --fresh needs --apk to reinstall" >&2; exit 2; }
 
 if [[ -z "$SERIAL" ]]; then
-  mapfile -t ready < <(adb devices | awk 'NR>1 && $2=="device" {print $1}')
+  # macOS ships bash 3.2, which has no mapfile.
+  ready=()
+  while IFS= read -r line; do ready+=("$line"); done < <(adb devices | awk 'NR>1 && $2=="device" {print $1}')
   [[ ${#ready[@]} -eq 1 ]] || { echo "error: ${#ready[@]} devices ready; pass --serial" >&2; exit 2; }
   SERIAL="${ready[0]}"
 fi
@@ -101,7 +103,8 @@ launch_check() { # label
   fi
   "${A[@]}" logcat -c >/dev/null 2>&1 || true
   sh_ am force-stop "$PACKAGE" >/dev/null || true
-  sh_ monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null || true
+  # Without --pct-syskeys 0, monkey exits before launching on devices that have no physical keys.
+  sh_ monkey --pct-syskeys 0 -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null || true
   sleep "$WAIT"
   shot="$OUT/${slug}-${label}-launch.png"
   "${A[@]}" exec-out screencap -p >"$shot" 2>/dev/null || rm -f "$shot"
