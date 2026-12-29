@@ -29,7 +29,9 @@ command -v adb >/dev/null || { echo "SKIP capture: adb not found"; exit 2; }
 [[ -z "$DEMO" || "$DEMO" == on || "$DEMO" == off ]] || { echo "error: --demo takes on or off" >&2; exit 2; }
 [[ -z "$NAME" || "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "error: --name uses letters, digits, . _ -" >&2; exit 2; }
 if [[ -z "$SERIAL" ]]; then
-  mapfile -t ready < <(adb devices | awk 'NR>1 && $2=="device" {print $1}')
+  # macOS ships bash 3.2, which has no mapfile.
+  ready=()
+  while IFS= read -r line; do ready+=("$line"); done < <(adb devices | awk 'NR>1 && $2=="device" {print $1}')
   [[ ${#ready[@]} -eq 1 ]] || { echo "error: ${#ready[@]} devices ready; pass --serial" >&2; exit 2; }
   SERIAL="${ready[0]}"
 fi

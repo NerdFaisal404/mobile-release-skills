@@ -300,7 +300,9 @@ case "$1 $2" in
   "shell wm") [[ "$3" == size ]] && echo "Physical size: 2560x1600" || echo "Physical density: 320" ;;
   "shell pm") echo "package:/data/app/base.apk" ;;
   "shell dumpsys") echo "versionCode=14 minSdk=24 targetSdk=35"; echo "versionName=1.0.1" ;;
-  "shell pidof") [[ -n "$FAKE_DEAD" ]] && exit 1; echo 4242 ;;
+  "shell pidof") [[ -n "$FAKE_DEAD" ]] && exit 1; [[ -z "$FAKE_NO_KEYS" || -e "$log.up" ]] && echo 4242 ;;
+  "shell monkey") [[ -n "$FAKE_NO_KEYS" && "$*" != *"--pct-syskeys 0"* ]] \
+      && { echo "** SYS_KEYS has no physical keys but with factor 2.0%."; exit 251; }; touch "$log.up" ;;
   "shell cmd") [[ "$4" == get-app-locales ]] && echo "Locales for com.example for user 0 are []"; exit 0 ;;
   "exec-out screencap") printf 'PNG' ;;
   "install -r") echo Success ;;
@@ -308,15 +310,22 @@ case "$1 $2" in
 esac
 """
 
-    def run_qa(self, *extra, dead=False):
+    def run_qa(self, *extra, dead=False, no_keys=False):
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir(exist_ok=True)
         write_exec(bin_dir / "adb", self.FAKE_ADB)
         env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FAKE_LOG=str(self.tmp / "adb.log"))
         if dead:
             env["FAKE_DEAD"] = "1"
+        if no_keys:
+            env["FAKE_NO_KEYS"] = "1"
         return subprocess.run(["bash", str(PLAY / "qa_run.sh"), "--package", "com.example", "--wait", "0",
                                "--out", str(self.tmp / "qa"), *extra], capture_output=True, text=True, env=env)
+
+    def test_launches_on_a_device_without_physical_keys(self):
+        out = self.run_qa(no_keys=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("PASS qa:launch", out.stdout)
 
     def test_tablet_locales_and_state(self):
         state = self.tmp / "state.json"
